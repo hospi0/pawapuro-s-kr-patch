@@ -9,6 +9,9 @@ SMALL = ('가강건경고곽구국권규근금기길김나남노니다대덕도�
 # 한자 360칸(전각 폭)에 더 넣을 음절: 위 160 + 이름 표에 나오는 글자 + 아래(앞에서부터 필요한 만큼)
 MORE = ('각간갈감갑개거검겸계곤공관광교군궁균극기끝난날내냉년녹농눈늘능단달담당던데돈돌둘드들등디딘따또뚜락랑량레력령록론롤룡루륜률릉마막말망매맥맹메면모목몽묘물므믿밀반발밤버번벌별복본북분불브빛뽀산살삼삿새색생섬셀셋소솔쇼슈슬습실쌍씨악암앙애야약억언얼에여역염옆올와외요울위으음응자작잔잠적점접좌죄즈증직짐집짱쪽참책처척청체총춘출취츠칠침캐커컵케켄켓코콘쿠쿨큰클킬킹탁탄탑택터테텐톱통투튼트티틴팀팔패퍼펀페펭평포폭풍퓨프플핀하학함합항핵향헌헤협혼홀활회획효흑흥힐힘')
 FREE = 0x4FF
+# 조합 입력용: 드문 음절 자리를 기본 음절로 제자리 맞바꿈(다른 글자의 번호는 그대로)
+SWAP = dict(zip('갑눈늘던릉락몽쌍옆적짱쪽녹끝망통' '거검각냉롤억음삿탑탄테텐톱탁', '과누느더르료며싸워저짜쪼녀끄머퍼' '견결걸녕례엽율섭함학향효흐편'))
+JAMO19 = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
 
 
 def u16(f, o, n): return struct.unpack_from('>%dH' % n, open(JP + f, 'rb').read(), o)
@@ -28,5 +31,9 @@ def tables():
     need = set(SMALL) | {c for n in names if len(n) <= 3 and '.' not in n for c in n}
     cells = [n for n in C if n != FREE]; assert len(cells) == len(set(cells)) == 360
     big = list(dict.fromkeys(sorted(need) + list(MORE)))[:360]; assert len(big) == 360, len(big)
-    big = dict(zip(cells, sorted(big)))
+    big = dict(zip(cells, sorted(big))); assert set(SWAP) <= set(big.values()) - need and not set(SWAP.values()) & set(big.values()), (set(SWAP) - set(big.values()), set(SWAP.values()) & set(big.values()))
+    big = {c: SWAP.get(s, s) for c, s in big.items()}
+    # 가나 자리 가운데 긴 이름(5·6자)이 안 쓰는 칸 19개 = 홀자음(조합 도중 보이는 글자)
+    use = {c for n in names if len(n) >= 5 and '.' not in n for c in n}; spare = [c for c, s in small.items() if s not in use][-19:]
+    for c, j in zip(spare, JAMO19): small[c] = j
     return small, leg, big, names

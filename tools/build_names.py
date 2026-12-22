@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROO
 sys.stdout.reconfigure(encoding='utf-8')
 from PIL import Image, ImageDraw, ImageFont
 import opd, opdlib as L, names, names_ko as N, save_ko as V
-JP, OUT = 'work/jp/', 'work/build/'
+JP, OUT = 'work/jp/', (sys.argv[1] if len(sys.argv) > 1 else 'work/build/')     # 바탕만 다시 만들 때 = work/build_base/
 GF = 'C:/claude/utils/font/Galmuri-v2.40.3/'
 FONT = {k: ImageFont.truetype(GF + f, s) for k, (f, s) in {'11': ('Galmuri11.ttf', 12), '11c': ('Galmuri11-Condensed.ttf', 12), '7': ('Galmuri7.ttf', 8)}.items()}
 SMALL, LEG, BIG, NAMES = N.tables()
@@ -15,10 +15,21 @@ SCS = 'DAT_SEL0 SCS_MAIN SCS_SEL0 SCS_TRKU SCS_TSU0 SCS_TSU1 SCS_UBAT SCS_UPIT'.
 LG = ['SS_LEG%d' % i for i in range(1, 8)] + 'SS_PNT6 SS_PNT61 SS_PNT62 SS_PNT63 SS_PNT64 SS_REC1 SS_SIKEK'.split()
 
 
+# 된소리 홀자음은 좁은 칸에서 뭉개져 점을 직접 찍음(7×9)
+TW = {'ㄲ': '###.###|..#...#|..#...#|..#...#|..#...#|..#...#|..#...#|..#...#|..#...#', 'ㄸ': '###.###|#...#..|#...#..|#...#..|#...#..|#...#..|#...#..|#...#..|###.###',
+      'ㅃ': '#.#.#.#|#.#.#.#|#.#.#.#|###.###|#.#.#.#|#.#.#.#|#.#.#.#|#.#.#.#|###.###', 'ㅆ': '.#...#.|.#...#.|.#...#.|.#...#.|.#...#.|#.#.#.#|#.#.#.#|#.#.#.#|#.#.#.#',
+      'ㅉ': '###.###|.#...#.|.#...#.|.#...#.|.#...#.|#.#.#.#|#.#.#.#|#.#.#.#|#.#.#.#'}
+
+
 def ink(items, W, H):
     """[(글자, 글꼴, x, y)] → 0·1 채움"""
     im = Image.new('1', (W, H)); d = ImageDraw.Draw(im); d.fontmode = '1'
-    for c, f, x, y in items: d.text((x, y), c, font=FONT[f], fill=1)
+    for c, f, x, y in items:
+        if c in TW:
+            for q, r in enumerate(TW[c].split('|')):
+                for p, v in enumerate(r):
+                    if v == '#' and x - 1 + p < W: im.putpixel((x - 1 + p, y + 1 + q), 1)
+        else: d.text((x, y), c, font=FONT[f], fill=1)
     return [[1 if im.getpixel((x, y)) else 0 for x in range(W)] for y in range(H)]
 def outline(F):
     H, W = len(F), len(F[0])
@@ -84,12 +95,17 @@ def hfnt():
 def kana_board(C, A, name):
     """가나판 그림(x 0~, 5칸씩 네 덩이, 줄 16) → 한글. C 는 캔버스"""
     g = N.grids()[0]; X = [0, 8, 16, 24, 32, 48, 56, 64, 72, 80, 96, 104, 112, 120, 128, 144, 152, 160, 168, 176]; O = [r[:] for r in C]
-    for r in range(9):
-        cs = [(X[c], SMALL[g[r * 20 + c]]) for c in range(20) if g[r * 20 + c] in SMALL]
-        F = outline(ink([(c, '11c', x + 1, TOP + 1) for x, c in cs], len(C[0]), 16))
-        for x, c in cs:
-            for y in range(16):
-                for i in range(8): O[r * 16 + y][x + i] = F[y][x + i]
+    import name_hook as H                    # 조합판: 자모 세 줄, 아래는 안내(누르면 아무 일 없음)
+    for r in O: r[:] = [0] * len(r)
+    def line(cs, y):
+        F = outline(ink(cs, len(C[0]), 16))
+        for q in range(16):
+            for x, v in enumerate(F[q]):
+                if v and A[y + q][x]: O[y + q][x] = v      # 묶음 사이 틈(조각 없음)으로 넘친 테두리는 버림
+    for r, row in enumerate(H.GRID): line([(c, '11c', X[k] + 1, TOP + 1) for k, c in enumerate(row) if c != ' '], r * 16)
+    for y, ws in ((80, ('자음과', '모음을', '차례로', '누르면')), (96, ('', '글자가', '됩니다', ''))): line([(c, '11', 48 * g + 2 + 12 * k, TOP + 1) for g, t in enumerate(ws) for k, c in enumerate(t)], y)
+    for y in range(len(O)):                     # 조각이 없는 자리는 그릴 수 없다
+        for x in range(len(O[0])): assert A[y][x] or not O[y][x], ('조각 없는 자리', x, y)
     return O
 def league_board(I, O):
     """SS_LEG5 배경의 입력판(채움 1·테두리 2) → 같은 자리 한글"""
@@ -134,14 +150,14 @@ def scs(f):
         for i, o in zip((a, b), place[c]): struct.pack_into('>I', d, 0x14 + 12 * i + 8, o - base)
     # 가나판
     # 맨 아랫줄 첫 칸은 원래 작은 っ 라 윗반 조각이 없다 → 끝의 8×8 두 조각을 8×16 하나로 합치고 남은 조각을 거기에 쓴다
-    for r in board: assert adr(r[0]) == org(r[0])
+    for r in board[2:]: assert adr(r[0]) == org(r[0])
     lo, up = board[0], board[1]; assert lo[2:4] == up[2:4] == (8, 8) and lo[4] == up[4] and lo[5] == up[5] + 8 and not any(r[4] == 0 and r[5] == 128 for r in board)
     o = next(min(s) for s in slot if abs(s[0] - s[1]) == 32); board = list(board)
     board[0] = (lo[0], lo[1], 8, 16, lo[4], up[5], o, lo[7]); board[1] = (up[0], up[1], 8, 8, 0, 128, up[6], up[7])
     for r in board[:2]: struct.pack_into('>BBhhI', d, 0x14 + 12 * r[0] + 2, r[2], r[3], r[4], r[5], r[6] - base)
     t = bytearray(src); t[o:o + 64] = src[up[6]:up[6] + 32] + src[lo[6]:lo[6] + 32]; t[up[6]:up[6] + 32] = bytes(32); d[o:o + 64] = t[o:o + 64]; d[up[6]:up[6] + 32] = bytes(32)
     I, A = L.canvas(t, board); O = kana_board(I, A, f); assert len(I) == 144 and len(I[0]) == 184
-    L.store(d, A, I, O); bk, _ = L.canvas(d, board); bad = sum(a != b for x, y in zip(bk, O) for a, b in zip(x, y))
+    L.store(d, A, [[-1] * len(r) for r in I], O); bk, _ = L.canvas(d, board); bad = sum(a != b for x, y in zip(bk, O) for a, b in zip(x, y))
     assert len(d) == len(src); open(OUT + f + '.OPD', 'wb').write(d); return f, len(heads), len(place), bad, bk
 def league(f):
     d = load(f + '.OPD'); src = open(JP + f + '.OPD', 'rb').read(); n = struct.unpack_from('>I', src, 0x10)[0]; q = 0x14 + 12 * n

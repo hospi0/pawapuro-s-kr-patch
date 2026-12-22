@@ -35,7 +35,7 @@ def charmap(rows, p):
     sj = lambda c: int.from_bytes(c.encode('cp932'), 'big')
     fixed = {ko: sj(jp) for jp, ko in {**KEEP, **REDRAW}.items()}; fixed[' '] = 0x8140
     for c, v in fixed.items(): assert c == ' ' or v in code, c
-    need = Counter(c for _, _, k in rows for c in re.sub(r'\{[^}]*\}', '', k)); need.update(N.SMALL); need.update(c for t in V.T.values() for c in t)
+    need = Counter(c for _, _, k in rows for c in re.sub(r'\{[^}]*\}', '', k)); need.update(c for c in N.tables()[0].values()); need.update(c for t in V.T.values() for c in t)
     new = [c for c, _ in sorted(need.items(), key=lambda x: (-x[1], x[0])) if c not in fixed and c not in cm]
     busy = {code[v] for v in fixed.values() if v in code} | {code[v] for v in cm.values()}
     free = {}
@@ -77,7 +77,7 @@ HX, HY = _origin()
 
 
 # ---- 줄바꿈 ----
-CALLW = {0x13: 4, 0x14: 4, 0x15: 4, 0x31: 3, 0x32: 4, 0x3B: 3, 0x3C: 3, 0x45: 4, 0x46: 3, 0x47: 3, 0x1C: 4, 0x1E: 4, 0x4C: 4, 0x6C: 3, 0x6D: 3, 0x4E: 3}
+CALLW = {0x16: 4, 0x17: 5, 0x0F: 5, 0x18: 5, 0x1F: 5, 0x13: 4, 0x14: 4, 0x15: 4, 0x31: 3, 0x32: 4, 0x3B: 3, 0x3C: 3, 0x45: 4, 0x46: 3, 0x47: 3, 0x1C: 4, 0x1E: 4, 0x4C: 4, 0x6C: 3, 0x6D: 3, 0x4E: 3}
 TOK = re.compile(r'\{([^}]*)\}|(.)', re.S)
 BRK = set(',.!?)」・♪')
 
@@ -153,6 +153,36 @@ def start_cols(d, w, ko):
     return col
 
 
+# ---- 자칭 + 조사 ----
+#  코드 16 = 자칭 표(구역 8 목록 4, 12칸). 안 쓰는 말끝 코드 17·0F·18·1F 의 처리 함수 자리에 16 의 함수(0x40 B)를 그대로 옮기고
+#  목록 번호만 5·7·6·8 로 → 그 목록들을 파일 끝에 붙인 새 12칸 표로 바꾼다
+FORMS = [('나', '나는', '내가', '내', '나를'), ('나', '나는', '내가', '내', '나를')] + [(n, n + a, n + b, n + '의', n + c) for n, a, b, c in
+         (('이 몸', '은', '이', '을'), ('본인', '은', '이', '을'))] + [('내', '내는', '내가', '내', '내를'), ('이 사람', '이 사람은', '이 사람이', '이 사람의', '이 사람을'),
+         ('지', '지는', '지가', '지', '지를'), ('이놈', '이놈은', '이놈이', '이놈의', '이놈을'), ('미', '미는', '미가', '미의', '미를'), ('저', '저는', '제가', '제', '저를'),
+         ('소인', '소인은', '소인이', '소인의', '소인을'), ('짐', '짐은', '짐이', '짐의', '짐을')]
+HAND = [(0x060B3E04, 5, 1), (0x060B3F90, 7, 2), (0x060B3EE0, 6, 3), (0x060B3F38, 8, 4)]   # (처리 함수, 목록 번호, FORMS 칸)
+
+
+def jaching_code(p):
+    f = lambda a: a - 0x060A0000
+    src = bytes(p[f(0x060B3DC4):f(0x060B3E04)]); assert src[0x1E:0x20] == b'\xE5\x04' and src[-4:] == b'\x06\x0B\x1B\x88'
+    for a, li, _ in HAND: assert a % 4 == 0; b = bytearray(src); b[0x1F] = li; p[f(a):f(a) + 0x40] = b
+
+
+def jaching_data(b, w, mp, enc):
+    """파일 끝에 12칸 표 + 글(끝 02)을 붙이고 구역 8 의 목록 포인터를 그리로"""
+    b = bytearray(b); le = lambda v: bytes((v & 255, v >> 8 & 255, v >> 16)); at = {}
+    top = Q.le24(w.d, 3 * 8)
+    for _, li, k in HAND:
+        cell = []
+        for fm in FORMS:
+            t = fm[k]
+            if t not in at: at[t] = len(b); b += X.encode(t, enc) + b'\x02'
+            cell.append(at[t])
+        o = mp[top + 3 * li]; assert Q.le24(b, o) == mp[w.ptrs[top + 3 * li]]; b[o:o + 3] = le(len(b)); b += b''.join(map(le, cell))
+    return bytes(b)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(ROOT, 'work', 'tsv', 'success.tsv'), encoding='utf-8')][1:]
@@ -167,6 +197,7 @@ def main():
     # 이름 가나 표: 입력판에 새로 놓은 음절과 같은 번호로
     for n, c in N.tables()[0].items():
         assert p[KANA + n * 2] in (0x82, 0x83); p[KANA + n * 2:KANA + n * 2 + 2] = enc(c)
+    jaching_code(p); import name_hook as H; H.patch(p)
     open(os.path.join(OUT, 'ROGO.BIN'), 'wb').write(r); open(os.path.join(OUT, 'P_SCS.BIN'), 'wb').write(p)
     prev = {}
     for f in 'UP':
@@ -180,6 +211,7 @@ def main():
             new[a] = (n, X.encode(t, enc)); prev[f, a] = t
         b, mp = Q.rebuild(d, w, new); w2 = Q.walk(b)
         assert not w2.err and all(w2.ptrs[mp[o]] == mp[t] for o, t in w.ptrs.items())
+        b = jaching_data(b, w, mp, enc)
         assert len(b) <= len(d), '크기 넘침'
         print('S_SERIF%s' % f, len(d), '→', len(b), '(0 채움 %d)' % (len(d) - len(b)), '이어지는 조각', cont)
         open(os.path.join(OUT, 'S_SERIF%s.DAT' % f), 'wb').write(b.ljust(len(d), b'\0'))

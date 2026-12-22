@@ -12,7 +12,7 @@ def GRID(y,rows,x=88):
     return ''.join(f'{x+48*c+1},{y+16*r+1},{x+48*c+47},{y+16*r+15}:{t}\n' for r,l in enumerate(rows) for c,t in enumerate(l.split(',')) if t)
 def SIDE(items,x=24): return ''.join(f'{x+1},{y+1},{x+15},{y+15}:{t};clip={x},{x+16}'+(' f=7' if len(t)>1 else '')+'\n' for y,t in items)
 NAME='28,41,60,55:이름\n'; NAM2='20,41,54,55:이름\n'
-INP='0:선수 만들기;clip=36,108\n150,12,234,24:이름을 입력하세요;tex=1 f=11\n150,26,234,40:B・C 결정・Y・Z 취소;tex=1 f=10\n150,41,234,55:L・R로 좌우 이동;tex=1 f=11\n'+NAM2+'3:끝\n4:전각\n5:반각\n6:공백\n217,185,246,198:반 공백;bx=246\n'
+INP='0:선수 만들기;clip=36,108\n150,12,234,24:이름을 입력하세요;tex=1 f=11\n150,26,234,40:B・C 결정・Y・Z 취소;tex=1 f=10\n150,41,234,55:L・R로 좌우 이동;tex=1 f=11\n'+NAM2+'3:끝\n4:음절\n5:조합\n6:공백\n217,185,246,198:반 공백;bx=246\n'
 T['DAT_DDEL#1']='88,12,117,28:선수\n108,24,171,43:등록 말소\n'+AB(16,128)
 T['DAT_NAME#0']=T['DAT_TRKU#0']=T['SCS_SEL0#2']=INP
 T['DAT_PDSP#1']='0:패스워드|표시\n'+AB(16,128)

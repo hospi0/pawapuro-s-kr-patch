@@ -8,6 +8,9 @@ sys.stdout.reconfigure(encoding='utf-8')
 WIDTH = 15
 PUNCT = r',.!?:;)\]}\'"~、。，．！？：；）］｝」』】〉》”’…‥・·～〜♪♥'
 
+# 자칭 + 조사: &는(은/는) &가(이/가) &의 &를(을/를) 는 말끝 코드 17·0F·18·1F 를 자칭 표로 돌려 씀(tools/build.py jaching)
+JOSA = {'&는': '{어미:です}', '&가': '{어미:か}', '&의': '{어미:だ}', '&를': '{어미:ぞ}'}
+
 def squeeze(t):
     # [n] 은 명령 표시라 부호로 치지 않는다 (잠시 사설 글자로 바꿈)
     t = re.sub(r'\[(\d+)\]', lambda m: chr(0xE000 + int(m[1])), t)
@@ -18,6 +21,7 @@ def expand(s, tk):
     s = re.sub(r'\.{2,}', lambda m: '‥' * len(m[0]), s)
     s = squeeze(s)
     s = s.replace('‥', '{111e}・')
+    for a, b in JOSA.items(): s = s.replace(a, b)
     for a, b in C.SHORT.items(): s = s.replace(b, '{%s}' % a)
     return re.sub(r'\[(\d+)\]', lambda m: tk[int(m[1]) - 1], s)
 
@@ -28,7 +32,7 @@ def lines(page):
     out = []
     for seg in re.split('[＼／]', page):
         cur = ''
-        seg = re.sub(r'\[\d+\]', '', seg).replace('@', '이름이름')
+        seg = re.sub(r'\[\d+\]', '', seg).replace('@', '이름이름'); seg = re.sub('&[는가의를]', '자칭자칭은', seg).replace('&', '자칭자칭')
         for wd in re.findall(r'[^ ' + PUNCT + r']*[' + PUNCT + r']+| +|[^ ' + PUNCT + r']+', seg):
             if len(cur) + len(wd) <= WIDTH: cur += wd
             else:
@@ -49,7 +53,7 @@ def main():
         if sig(src) != sig(s): err.append((k, '토큰 다름', src, s))
         if src.count('@') != s.count('@'): err.append((k, '이름 수', src.count('@'), s.count('@')))
         if src.endswith('／') != s.endswith('／'): err.append((k, '끝 ／'))
-        if re.search('[ぁ-んァ-ヶ一-龥々&~]', s): err.append((k, '남은 원문', s))
+        if re.search('[ぁ-んァ-ヶ一-龥々~]', s): err.append((k, '남은 원문', s))
         if re.search(r'@(은|는|이|가|을|를|과|와|야|아|로|이라|라)(?![가-힣])', s): warn.append((k, '이름 조사', re.search(r'.{0,8}@.{0,6}', s)[0]))
         for p in re.split('[｜¶]', squeeze(s)):
             for w in lines(p):

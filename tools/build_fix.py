@@ -8,11 +8,11 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROOT)
 BASE,OUT='work/build_base/','work/build/'
 import gfxbgd as G,gfxlib as X,opd,opdlib as L,lz,lzpack
 def bgds():
-    import fix11 as Z,prop5,prop6,prop7,prop8
+    import fix11 as Z,prop5,prop6,prop7,prop8,gfx_special
     from prop4 import cv
     F={k:list(v) for k,v in Z.FIX.items()}
     ar=(('어레인지',9,23,89,'l'),('저장 데이터',9,78,102,'r'))
-    for n,g in(('SCS_YSU0#3',prop8.board),('SS_LEG7#0',prop7.leg7),('SS_LEG5#0',prop6.ok),('SS_ARG2#1',lambda I,O:prop5.save(I,O,ar))): assert n not in F; F[n]=[g]
+    for n,g in(('SCS_YSU0#3',prop8.board),('SS_LEG7#0',prop7.leg7),('SS_LEG5#0',prop6.ok),('DAT_NAME#0',gfx_special.inp),('DAT_TRKU#0',gfx_special.inp),('SCS_SEL0#2',gfx_special.inp),('SS_ARG2#1',lambda I,O:prop5.save(I,O,ar))): assert n not in F; F[n]=[g]
     by=defaultdict(dict)
     for n,g in F.items(): f,k=n.split('#'); by[f][int(k)]=g
     bad=0
@@ -48,6 +48,16 @@ def bpds():
         for x,y in N8(Q): 
             if 0<=x<16 and 0<=y<16: g[y][x]=2
         for x,y in Q: g[y][x]=1
+        B.put(k,g)
+    # 소수점까지 붙은 그림: 227 «율.»(타자 정보 화면이 실제로 쓰는 것) · 235 «율1.00» — 글자만 바꾸고 소수점·숫자는 원본 화소
+    for k in(227,235):
+        w,h,v=dec(jp,k)[:3]; I=[list(v[y*w:y*w+w]) for y in range(h)]; g=[[0]*w for _ in range(h)]
+        if k==235: keep={(x,y):I[y][x] for y in range(h) for x in range(14,w) if I[y][x]}
+        else: dot={(x,y) for y in(12,13) for x in(13,14)}; assert all(I[y][x]==1 for x,y in dot); dot={(x+1,y) for x,y in dot}; keep={p:2 for p in N8(dot)}; keep.update({p:1 for p in dot})      # 글자와 안 붙게 1점 오른쪽
+        for x,y in N8(T):
+            if 0<=y<h: g[y][x]=2
+        for (x,y),c in keep.items(): g[y][x]=c
+        for x,y in T: g[y][x]=1
         B.put(k,g)
     B.save()
 def tbps():
@@ -88,7 +98,7 @@ def dedup(D,base,claim,ref):
     return False
 def opds():
     import smallopd as M,prop7,prop8 as P
-    J=defaultdict(dict)                                  # 파일 → {묶음 첫 번호: (그림, 원래 자리로 되돌릴까)}
+    BAR=defaultdict(list); J=defaultdict(dict)                                  # 파일 → {묶음 첫 번호: (그림, 원래 자리로 되돌릴까)}
     for i in M.ALL:
         O=M.new(i)
         for t in M.U[i]: J[t[0]][t[1]]=(O,'U%d'%i)
@@ -102,11 +112,33 @@ def opds():
     for j in(1673,1676):
         f,i,_=L.K[j][0]; d,g=L.file(f); O=prop7.idong(L.canvas(d,g[i])[0])
         for f,i,_ in L.K[j]: J[f][i]=(O,j)
+    import success_icons as IC                                   # 석세스 글자 아이콘(빈 판부터) · 자칭 단추(한국식)
+    for j in(532,533,534,536,537,538):
+        f,i,_=L.K[j][0]; d,g=L.file(f); O=IC.draw(j,L.canvas(d,g[i])[0])
+        for f,i,_ in L.K[j]: J[f][i]=(O,j)
+    for j,t in IC.JA.items():
+        f,i,_=L.K[j][0]; d,g=L.file(f); O=IC.jaching(t,L.canvas(d,g[i])[0])
+        for f,i,_ in L.K[j]: J[f][i]=(O,j)
+    import plates,plates2                                        # 빈 판부터 다시 그린 작은 판(포지션·이름표·설정 값·구단·기록 머리글)
+    for j in plates.KS+plates2.KS:
+        f,i,_=L.K[j][0]; d,g=L.file(f); C=L.canvas(d,g[i])[0]
+        if j in plates2.KS: e,h=opd.load(BASE+f); O=plates2.new(j,C,L.canvas(e,{q[0][0]:q for q in opd.groups(h)}[i])[0])
+        else: O=plates.new(j,C)
+        for f,i,_ in L.K[j]:
+            if 1663<=j<=1668: BAR[f].append(i); J[f]; continue      # 엔트리 번호판은 왼쪽 띠 두 줄만 제자리에 찍음
+            J[f][i]=(O,j)
     J['SS_OPEN2.OPD'][L.K[2211][0][1]]=(None,2211)
     KY=['#'*22]*4+['.'*17+'#####']*3+['#'*22]*4+['.'*17+'#####']*2+['.'*22]*2+['...#####......#####....']*6+['#'*22]*5
     tot=bad=0
     for f,W in sorted(J.items()):
         jd,jr=opd.load('work/jp/'+f); jg={g[0][0]:g for g in opd.groups(jr)}; src=open(BASE+f,'rb').read(); assert len(src)==len(jd)
+        if BAR[f]:
+            t=bytearray(src); q={g[0][0]:g for g in opd.groups(opd.load(BASE+f)[1])}
+            for i in BAR[f]:
+                C,A=L.canvas(bytes(t),q[i]); O=[r[:] for r in C]; K=L.canvas(jd,jg[i])[0]
+                for y in range(len(O)): O[y][:2]=K[y][:2]
+                L.store(t,A,C,O)
+            src=bytes(t)
         D=bytearray(src); br=opd.load(BASE+f)[1]; bg={g[0][0]:g for g in opd.groups(br)}; base=opd.head(src)[3]; want={}
         geo=lambda g:[(r[1:6]) for r in g]
         for i,(O,n) in W.items():
@@ -119,6 +151,8 @@ def opds():
                 for x,y in Q: O[y][x]=1
             else:
                 for r in jg[i]: struct.pack_into('>hh',D,20+r[0]*12+4,r[4],r[5])      # 원본 자리
+                if n in(420,422):
+                    for r in jg[i]: struct.pack_into('>I',D,20+r[0]*12+8,r[6]-base)      # 합쳐졌던 왼쪽 테두리 조각을 원래 주소로
             want[i]=O
         N=lambda:{g[0][0]:g for g in opd.groups(opd.load_b(bytes(D)))}
         g2=N(); own=Counter(); ref=Counter()

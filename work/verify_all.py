@@ -15,7 +15,7 @@ for s in range(len(x)//2352):
 print('파일',len(A),'바뀐 파일',len(ch),'바뀐 섹터',d,'구역 밖 0 · 오류검사 부호 어긋남',bad)
 for n in ch:                                   # 롤·원본 유지 확인
     if n.endswith('.BPD'): pass
-p0=open('work/jp/P_SCS.BIN','rb').read(); p1=open('work/build/P_SCS.BIN','rb').read(); r=[i for i in range(len(p0)) if p0[i]!=p1[i]]; print('P_SCS 바뀐 자리',hex(min(r)),hex(max(r)),len(r)); assert all(0x35B6C<=i<0x35B6C+320 for i in r)
+p0=open('work/jp/P_SCS.BIN','rb').read(); p1=open('work/build/P_SCS.BIN','rb').read(); r=[i for i in range(len(p0)) if p0[i]!=p1[i]]; print('P_SCS 바뀐 자리',hex(min(r)),hex(max(r)),len(r)); OKR=[(0x35B6C,0x35B6C+320),(0xF9A8,0xFB6C),(0x34F92,0x3559E)]+[(h-0x060A0000,h-0x060A0000+0x40) for h,_,_ in B.HAND]; out=[hex(i) for i in r if not any(a<=i<b for a,b in OKR)]; print('P_SCS 허용 밖',len(out)); assert not out,out[:9]
 rd=lambda n:next(b.read(l,s) for p,l,s in A if p.upper().lstrip('/')==n)
 g=rd('SS_GAME1.OPD'); assert lz.unpack(rd('CP_GAME1.OPD'))[0]==g; print('압축 사본 = 본체 ✅')
 # 저장 안내를 디스크 글꼴로 그려 보기

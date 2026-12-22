@@ -54,4 +54,36 @@ def pane():
     p=Pic('ARG_PANE.TFR',28); bg=p.g[20][60]; p.fill((46,14,180,50),bg,(1,2)); p.fill((46,78,180,112),bg,(1,2,3))
     p.text((46,15,180,32),'어레인지한 팀을 저장합니다',[11,10,9],2,1); p.text((72,34,102,50),'네',[11],2,1); p.text((126,34,168,50),'아니요',[11],2,1)
     p.text((46,79,180,96),'저장했습니다',[11],2,1); p.text((46,97,180,112),'B·C 파일 선택 화면으로',[11,9],3,1); p.save()
-if __name__=='__main__': board(); pane(); print('점수판·안내판 6개')
+LOGO=['.'.join(t) for t in zip(*[g.split() for g in(
+ '#######.##. #######.##. .##.##..##. .##.##..##. .##.##..### .##.##..### .##.##..##. .##.##..##. #######.##. #######.##. ........##.',
+ '.####...## ##..##..## ##..##..## .####...## ........## ######..## ######..## ..##.##### ..##.##### ..##....## ..##....##',
+ '########## ########## ..##..##.. ..##..##.. ..##..##.. ########## ########## .......... .......... ########## ##########',
+ '########## ........## ........## ########## ##........ ##........ ########## ....##.... ....##.... ########## ##########')])]
+def chg():
+    """공수교대 화면(SS_CHGBG.CBG): 압축된 256×224 네 장 — 회차 숫자·계·파워프로 로고·7회 럭키"""
+    import struct,lz,lzpack
+    d=open('work/jp/SS_CHGBG.CBG','rb').read(); E=struct.unpack_from('>I',d,0x1c)[0]; body=bytearray(); H=bytearray(d[:0x20]); out=[]
+    for k in range(4):
+        q=0x20+(struct.unpack_from('>I',d,0xc+4*k)[0]&0x7fffffff); z=struct.unpack_from('<I',d,q)[0]; u=lz.unpack(d,q+4,q+z)[0]
+        p=Pic.__new__(Pic); v=[c for b in u for c in(b>>4,b&15)]; p.f='CHG%d'%k; p.g=[v[y*256:y*256+256] for y in range(224)]
+        for i in range(10): p.fill((34+16*i,13,47+16*i,23),4); p.text((34+16*i,14,47+16*i,24),str(i+1),[9],6,1)
+        p.fill((193,13,206,23),4); p.text((193,14,206,24),'계',[9],6,1)
+        x0=196 if k in(0,2) else 15; p.fill((x0,186,x0+45,201),0); w=44; X0=240-w-1 if k in(0,2) else x0+2; Y0=188; M={(c+X0,r+Y0) for r,l in enumerate(LOGO) for c,v in enumerate(l) if v=='#'}
+        for a,b in M:
+            for i,j in X.N8: p.g[b+j][a+i]=2
+        for a,b in M: r=b-Y0; p.g[b][a]=9 if r<1 else 0xb if r<4 else 8 if r<8 else 0xa
+        if k>1:
+            x0=126 if k==2 else 70; p.fill((x0,139,x0+60,160),0)
+            for y in range(139,160):      # 7 의 획: 비스듬히 내려오다 곧게
+                l=max(18,161-y); r=max(41,188-y); L=[5,2,2,2,13,13] if y<143 else [5,2,2,13,13]; R=[14,14,14,2,2,2,5] if y<147 else [14,14,2,2,5]
+                row=L+[12]*(r-l+1-len(L)-len(R))+R; p.g[y][x0+l:x0+r+1]=row
+            M={(a+x0+3+26*i,b+141) for i,c in enumerate('럭키') for a,b in X.glyph(c,25,17)}; I={(a+i,b+j) for a,b in M for i in(-1,0,1) for j in(-1,0,1)}; O={(a+i,b+j) for a,b in I for i,j in((0,0),(1,0),(-1,0),(0,1),(0,-1))}
+            for a,b in O: p.g[b][a]=13
+            for a,b in I: p.g[b][a]=2
+            for a,b in M: p.g[b][a]=8 if (a,b-1) not in M or (a-1,b) not in M else 3 if (a,b+1) not in M or (a+1,b) not in M else 10
+        v=[c for r in p.g for c in r]; n=bytes(v[i]<<4|v[i+1] for i in range(0,len(v),2)); c=lzpack.pack(n); struct.pack_into('>I',H,0xc+4*k,0x80000000|len(body)); body+=struct.pack('<I',len(c)+4)+c; out.append(n)
+    assert len(body)<=E,('공수교대 크기',len(body),E); o=bytes(H)+bytes(body)+bytes(E-len(body))+d[0x20+E:]; assert len(o)==len(d)
+    for k in range(4):
+        q=0x20+(struct.unpack_from('>I',o,0xc+4*k)[0]&0x7fffffff); assert lz.unpack(o,q+4,q+struct.unpack_from('<I',o,q)[0])[0]==out[k]
+    open('work/build/SS_CHGBG.CBG','wb').write(o); print('공수교대 화면 4장 · 크기',len(body),'/',E); return out
+if __name__=='__main__': board(); pane(); chg(); print('점수판·안내판 7개')
